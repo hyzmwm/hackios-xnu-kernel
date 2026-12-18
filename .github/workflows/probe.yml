@@ -1,0 +1,47 @@
+name: probe
+
+# 目的：确认 GitHub 托管的 macOS runner 是否具备编译 xnu-12377 所需的环境。
+# xnu-12377 需要 iOS 26 的 iPhoneOS SDK，macos-15 自带的 Xcode 可能只有 iOS 18 SDK。
+# 这个 workflow 只打印信息，几十秒完成，不跑构建。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/probe.yml'
+  workflow_dispatch:
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - name: System
+        run: |
+          echo "runner=${{ matrix.os }}"
+          sw_vers
+          uname -m
+
+      - name: Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          xcodebuild -version || true
+          echo "--- available iPhoneOS SDKs ---"
+          xcodebuild -showsdks 2>/dev/null | grep -i iphoneos || true
+
+      - name: iPhoneOS SDK version
+        run: |
+          echo -n "iphoneos SDK: "
+          xcrun --sdk iphoneos --show-sdk-version || echo "none"
+          echo -n "SDK path: "
+          xcrun --sdk iphoneos --show-sdk-path || echo "none"
+
+      - name: Needed tools
+        run: |
+          for t in git python3 unifdef cmake ninja jq; do
+            printf '%-10s ' "$t"
+            command -v $t >/dev/null && $t --version 2>&1 | head -1 || echo MISSING
+          done
