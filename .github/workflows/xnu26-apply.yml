@@ -1,0 +1,54 @@
+name: xnu26-apply
+
+# 第一步验证：把 K90 的 95 个 iOS 26 内核补丁应用到 Apple 的 xnu-12377.121.6 上。
+# 只做 apply，不构建，几分钟出结果。
+# 补丁能干净应用 = 底座对 17 Pro 可用。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/xnu26-apply.yml'
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          echo -n 'iphoneos SDK: '
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Apply xnu-12377 + 95 patches
+        run: |
+          set -o pipefail
+          chmod +x xnu26/*.sh
+          ./xnu26/apply.sh 2>&1 | tee apply.log
+
+      - name: Inspect result
+        if: always()
+        run: |
+          {
+            echo '### apply result'
+            echo '```'
+            if [ -d xnu-src/xnu-12377.121.6 ]; then
+              echo "tree: present"
+              git -C xnu-src/xnu-12377.121.6 log --oneline -1 || true
+              echo "--- modified files (head) ---"
+              git -C xnu-src/xnu-12377.121.6 status --short | head -40
+              echo "--- total changed ---"
+              git -C xnu-src/xnu-12377.121.6 status --short | wc -l
+            else
+              echo "tree: ABSENT (apply failed)"
+            fi
+            echo '```'
+            echo '### apply log tail'
+            echo '```'
+            tail -30 apply.log 2>/dev/null || echo '(no log)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
