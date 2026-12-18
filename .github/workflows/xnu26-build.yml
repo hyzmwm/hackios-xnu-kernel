@@ -1,24 +1,18 @@
 name: xnu26-build
 
 # 完整构建 xnu-12377（K90 annibale 配置）作为底座基线。
-# 本地已验证：94 个补丁全部干净应用。这一步验证能否在 macOS 上真正编出内核。
-
 on:
   push:
     paths:
       - '.github/workflows/xnu26-build.yml'
   workflow_dispatch:
-    inputs:
-      machine:
-        description: 'MACHINE_CONFIGS'
-        default: BCM2837
-      kernel_config:
-        description: 'KERNEL_CONFIGS'
-        default: DEVELOPMENT
+
+permissions:
+  contents: write
 
 env:
-  MACHINE: ${{ inputs.machine || 'BCM2837' }}
-  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
+  MACHINE: BCM2837
+  KERNEL_CONFIG: DEVELOPMENT
 
 jobs:
   build:
@@ -29,39 +23,66 @@ jobs:
 
       - name: Toolchain
         run: |
+          exec 2>&1
+          set -o pipefail
           sw_vers
           xcodebuild -version
           echo -n 'iphoneos SDK: '; xcrun --sdk iphoneos --show-sdk-version
           echo -n 'SDK path: '; xcrun --sdk iphoneos --show-sdk-path
-          which python3 unifdef || true
+          echo -n 'unifdef: '; command -v unifdef || echo MISSING
+          echo -n 'dtc: '; command -v dtc || echo MISSING
+          echo -n 'python3: '; command -v python3
+          echo -n 'perl: '; command -v perl
+          df -h /
+
+      - name: Install host tools
+        run: |
+          exec 2>&1
+          command -v unifdef >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install unifdef
+          command -v unifdef
 
       - name: Apply patches
         run: |
+          exec 2>&1
+          set -o pipefail
           chmod +x xnu26/*.sh
-          ./xnu26/apply.sh
+          ./xnu26/apply.sh 2>&1 | tee -a /tmp/build.log
 
       - name: Deps stage1
-        run: ./xnu26/deps-macos.sh --stage1
+        run: |
+          exec 2>&1
+          set -o pipefail
+          ./xnu26/deps-macos.sh --stage1 2>&1 | tee -a /tmp/build.log
 
       - name: Export kernel headers
-        run: ./xnu26/build-macos.sh exporthdrs installhdrs
+        run: |
+          exec 2>&1
+          set -o pipefail
+          ./xnu26/build-macos.sh exporthdrs installhdrs 2>&1 | tee -a /tmp/build.log
 
       - name: Deps stage2
-        run: ./xnu26/deps-macos.sh --stage2
+        run: |
+          exec 2>&1
+          set -o pipefail
+          ./xnu26/deps-macos.sh --stage2 2>&1 | tee -a /tmp/build.log
 
       - name: Build kernel
-        run: ./xnu26/build-macos.sh
+        run: |
+          exec 2>&1
+          set -o pipefail
+          ./xnu26/build-macos.sh 2>&1 | tee -a /tmp/build.log
 
       - name: Locate output
         if: always()
         run: |
+          exec 2>&1
           {
             echo '### kernel image'
             echo '```'
             find xnu-src -name 'mach.*' -type f -size +1M 2>/dev/null | head -10
             ls -lh xnu-src/xnu-12377.121.6/BUILD/obj/*/mach.* 2>/dev/null | head -10 || echo '(not found)'
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a /tmp/build.log
 
       - name: Upload kernel
         if: always()
@@ -70,5 +91,25 @@ jobs:
           name: xnu-12377-${{ env.KERNEL_CONFIG }}-${{ env.MACHINE }}
           path: |
             xnu-src/xnu-12377.121.6/BUILD/obj/**/mach.*
+            /tmp/build.log
           if-no-files-found: warn
           retention-days: 14
+
+      # 日志回传：把构建日志推到单独分支，方便在主工作区直接读取。
+      # fork 仓库的 GITHUB_TOKEN 可能是只读，失败不影响构建结论。
+      - name: Publish build log
+        if: always()
+        continue-on-error: true
+        run: |
+          exec 2>&1
+          set -o pipefail
+          tail -c 400000 /tmp/build.log > build-log.txt 2>/dev/null || echo '(no log)' > build-log.txt
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@github.com'
+          git stash -u || true
+          git checkout -B ci-log || exit 0
+          { echo "run=${GITHUB_RUN_ID}"; echo '---'; cat build-log.txt; } > ci-build.log
+          cp /tmp/build.log ci-full-build.log 2>/dev/null || true
+          git add -f ci-build.log ci-full-build.log 2>/dev/null || true
+          git commit -m "ci: build log for run ${GITHUB_RUN_ID}" || exit 0
+          git push -f origin ci-log
