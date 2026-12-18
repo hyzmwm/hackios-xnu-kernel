@@ -1,0 +1,16 @@
+name: acc-check
+# 诊断用：确认账户的 Actions 本身可用（排除 macOS 容量以外的原因）
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/acc-check.yml'
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe linux runner
+        run: |
+          echo "runner ok"; uname -a; nproc; df -h / | tail -1
+      - name: check macos queue separately
+        run: echo "macos job see other workflow"
