@@ -1,9 +1,8 @@
 name: probe
 
 # 目的：确认 GitHub 托管的 macOS runner 是否具备编译 xnu-12377 所需的环境。
-# xnu-12377 需要 iOS 26 的 iPhoneOS SDK，macos-15 自带的 Xcode 可能只有 iOS 18 SDK。
-# 这个 workflow 只打印信息，几十秒完成，不跑构建。
-# trigger: 2
+# xnu-12377 需要 iOS 26 的 iPhoneOS SDK。
+# trigger: 3 (写出 job summary)
 
 on:
   push:
@@ -20,29 +19,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     steps:
-      - name: System
+      - name: Collect
         run: |
-          echo "runner=${{ matrix.os }}"
-          sw_vers
-          uname -m
-
-      - name: Xcode
-        run: |
-          ls -d /Applications/Xcode*.app || true
-          xcodebuild -version || true
-          echo "--- available iPhoneOS SDKs ---"
-          xcodebuild -showsdks 2>/dev/null | grep -i iphoneos || true
-
-      - name: iPhoneOS SDK version
-        run: |
-          echo -n "iphoneos SDK: "
-          xcrun --sdk iphoneos --show-sdk-version || echo "none"
-          echo -n "SDK path: "
-          xcrun --sdk iphoneos --show-sdk-path || echo "none"
-
-      - name: Needed tools
-        run: |
-          for t in git python3 unifdef cmake ninja jq; do
-            printf '%-10s ' "$t"
-            command -v $t >/dev/null && $t --version 2>&1 | head -1 || echo MISSING
-          done
+          {
+            echo "### runner: ${{ matrix.os }}"
+            echo '```'
+            sw_vers
+            uname -m
+            echo "--- xcode ---"
+            xcodebuild -version 2>&1 | head -3
+            echo "--- iphoneos sdk ---"
+            echo -n "version: "; xcrun --sdk iphoneos --show-sdk-version 2>&1 | head -1
+            echo -n "path: "; xcrun --sdk iphoneos --show-sdk-path 2>&1 | head -1
+            echo "--- tools ---"
+            for t in git python3 unifdef cmake ninja jq; do
+              printf '%-9s ' "$t"
+              if command -v $t >/dev/null 2>&1; then $t --version 2>&1 | head -1; else echo MISSING; fi
+            done
+            echo '```'
+          } | tee /tmp/report.md
+          cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY"
