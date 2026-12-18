@@ -3,6 +3,7 @@ name: probe
 # 目的：确认 GitHub 托管的 macOS runner 是否具备编译 xnu-12377 所需的环境。
 # xnu-12377 需要 iOS 26 的 iPhoneOS SDK，macos-15 自带的 Xcode 可能只有 iOS 18 SDK。
 # 这个 workflow 只打印信息，几十秒完成，不跑构建。
+# trigger: 2
 
 on:
   push:
