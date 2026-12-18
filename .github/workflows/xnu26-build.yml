@@ -1,0 +1,74 @@
+name: xnu26-build
+
+# 完整构建 xnu-12377（K90 annibale 配置）作为底座基线。
+# 本地已验证：94 个补丁全部干净应用。这一步验证能否在 macOS 上真正编出内核。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/xnu26-build.yml'
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: 'MACHINE_CONFIGS'
+        default: BCM2837
+      kernel_config:
+        description: 'KERNEL_CONFIGS'
+        default: DEVELOPMENT
+
+env:
+  MACHINE: ${{ inputs.machine || 'BCM2837' }}
+  KERNEL_CONFIG: ${{ inputs.kernel_config || 'DEVELOPMENT' }}
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          echo -n 'iphoneos SDK: '; xcrun --sdk iphoneos --show-sdk-version
+          echo -n 'SDK path: '; xcrun --sdk iphoneos --show-sdk-path
+          which python3 unifdef || true
+
+      - name: Apply patches
+        run: |
+          chmod +x xnu26/*.sh
+          ./xnu26/apply.sh
+
+      - name: Deps stage1
+        run: ./xnu26/deps-macos.sh --stage1
+
+      - name: Export kernel headers
+        run: ./xnu26/build-macos.sh exporthdrs installhdrs
+
+      - name: Deps stage2
+        run: ./xnu26/deps-macos.sh --stage2
+
+      - name: Build kernel
+        run: ./xnu26/build-macos.sh
+
+      - name: Locate output
+        if: always()
+        run: |
+          {
+            echo '### kernel image'
+            echo '```'
+            find xnu-src -name 'mach.*' -type f -size +1M 2>/dev/null | head -10
+            ls -lh xnu-src/xnu-12377.121.6/BUILD/obj/*/mach.* 2>/dev/null | head -10 || echo '(not found)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload kernel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu-12377-${{ env.KERNEL_CONFIG }}-${{ env.MACHINE }}
+          path: |
+            xnu-src/xnu-12377.121.6/BUILD/obj/**/mach.*
+          if-no-files-found: warn
+          retention-days: 14
