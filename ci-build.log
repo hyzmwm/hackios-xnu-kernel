@@ -1,0 +1,16 @@
+run=51873292368
+---
+apply.sh: /Users/runner/work/hackios-xnu-kernel/hackios-xnu-kernel/xnu-src/xnu-12377.121.6: xnu-12377.121.6 + 94 pieces
+deps26: fetching AvailabilityVersions AvailabilityVersions-157.2
+deps26: fetching libdispatch libdispatch-1542.100.32
+deps26: fetching libpthread libpthread-539.100.4
+deps26: making /Users/runner/work/hackios-xnu-kernel/hackios-xnu-kernel/xnu-deps/26/sdk/iPhoneOS.sdk from /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
+deps26: fetching the private headers of theo-os/xnu
+deps26: stage 1 done
+build-macos.sh: ath12k.o missing or inputs changed, running tools/mk-ath12k.sh...
+clang: warning: using sysroot for 'MacOSX' but targeting 'iPhone' [-Wincompatible-sysroot]
+mk-ath12k.sh: out/ath12k.o: 626218 bytes of code and data from       33 of the driver's files;        1 functions of the others are stubs (out/stubs.txt); asks the kernel for 57 names
+./xnu26/build-macos.sh: line 171: gmake: command not found
+### kernel image
+```
+```
